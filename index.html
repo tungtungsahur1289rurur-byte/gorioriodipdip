@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tes Textdraw SA-MP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1d2733;color:#e8edf2;font:14px system-ui,sans-serif;padding:12px;max-width:900px;margin:auto}
+h1{font:700 22px Georgia,serif;margin:0 0 10px;color:#f2b84b}
+canvas{width:100%;border:2px solid #f2b84b;touch-action:none;display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}
+label{display:grid;gap:3px;font-size:12px;color:#a9b8c8}
+input,select,textarea,button{font:inherit;padding:7px;border-radius:5px;border:1px solid #47586c;background:#121a23;color:#fff;width:100%}
+button{background:#f2b84b;color:#1d2733;font-weight:700;border:0;cursor:pointer}
+.b{display:flex;gap:6px;margin:8px 0}
+textarea{height:220px;font:12px Consolas,monospace}
+</style>
+</head>
+<body>
+<h1>Tes Textdraw SA-MP</h1>
+<canvas id="c" width="1280" height="896"></canvas>
+<div class="b"><select id="sel" aria-label="Pilih textdraw"></select><button id="add">Tambah</button><button id="del">Hapus</button></div>
+<div class="g" id="f"></div>
+<label>Kode Pawn (tempel di sini lalu tekan Muat, atau salin hasilnya)<textarea id="code" spellcheck="false"></textarea></label>
+<div class="b"><button id="load">Muat kode</button><button id="copy">Salin kode</button></div>
+<label>Gambar latar (screenshot game, opsional)<input type="file" id="bg" accept="image/*"></label>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
+const def=()=>({x:250,y:200,text:'Halo SAMP',lw:0.5,lh:2,tx:400,ty:0,font:1,align:1,color:'0xFFFFFFFF',box:0,boxc:'0x00000088',out:1,shadow:0});
+let T=[def()],s=0,img=null,drag=null;
+const F={text:'Teks',x:'Posisi X',y:'Posisi Y',lw:'LetterSize X',lh:'LetterSize Y',tx:'TextSize X',ty:'TextSize Y',font:'Font (0-4)',align:'Rata (1 kiri, 2 tengah, 3 kanan)',color:'Warna RGBA',box:'Box (0/1)',boxc:'Warna box',out:'Outline',shadow:'Shadow'};
+const STR=['text','color','boxc'];
+for(const k in F){
+ const l=document.createElement('label');l.textContent=F[k];
+ const i=document.createElement('input');i.id='i_'+k;
+ if(!STR.includes(k)){i.type='number';i.step=k[0]=='l'?0.05:1}
+ i.oninput=()=>{if(!T[s])return;T[s][k]=STR.includes(k)?i.value:+i.value;draw();gen()};
+ l.append(i);$('f').append(l);
+}
+function rgba(v){
+ let n=Number(v);if(!Number.isFinite(n))n=-1;
+ n>>>=0;
+ return `rgba(${n>>>24},${n>>>16&255},${n>>>8&255},${(n&255)/255})`;
+}
+const TAG={r:'#b4191d',g:'#36682c',b:'#32337f',y:'#e2c063',p:'#a86edc',l:'#000',w:'#e1e1e1'};
+const FONT=['bold $px "Old English Text MT",serif','$px Arial,sans-serif','bold $px "Arial Narrow",Arial,sans-serif','bold $px "Arial Black",sans-serif'];
+function draw(){
+ x.setTransform(2,0,0,2,0,0);
+ x.fillStyle='#5b7d8c';x.fillRect(0,0,640,448);
+ if(img)x.drawImage(img,0,0,640,448);
+ T.forEach((t,n)=>{
+  if(t.font==4){
+   x.fillStyle=rgba(t.color);x.fillRect(t.x,t.y,t.tx,t.ty);
+   x.fillStyle='#000';x.font='10px sans-serif';x.fillText(t.text,t.x+2,t.y+11);
+   t.r=[t.x,t.y,t.tx,t.ty];
+  }else{
+   const h=Math.max(t.lh*9,1),sx=Math.max(t.lw*4.2/(t.lh||1),.05);
+   x.font=(FONT[t.font]||FONT[1]).replace('$px',h+'px');x.textBaseline='top';
+   const lines=String(t.text).split('~n~');
+   const width=l=>x.measureText(l.replace(/~\w~/g,'')).width*sx;
+   const max=Math.max(...lines.map(width));
+   let left=t.align==2?t.x-max/2:t.align==3?t.x-max:t.x;
+   let bx=left,bw=max;
+   if(t.box){
+    if(t.align==2){bw=t.ty;bx=t.x-bw/2}
+    else if(t.align==3){bx=t.tx;bw=t.x-t.tx}
+    else bw=t.tx-t.x;
+    x.fillStyle=rgba(t.boxc);x.fillRect(bx-3,t.y-2,bw+6,lines.length*h+4);
+   }
+   lines.forEach((line,r)=>{
+    let px=t.align==2?t.x-width(line)/2:t.align==3?t.x-width(line):t.x,col=rgba(t.color);
+    line.split(/(~\w~)/).forEach(p=>{
+     const m=p.match(/^~(\w)~$/);
+     if(m){col=TAG[m[1]]||col;return}
+     x.save();x.translate(px,t.y+r*h);x.scale(sx,1);
+     if(t.shadow){x.fillStyle='#000';x.fillText(p,t.shadow/sx,t.shadow)}
+     if(t.out){x.strokeStyle='#000';x.lineWidth=t.out*2;x.lineJoin='round';x.strokeText(p,0,0)}
+     x.fillStyle=col;x.fillText(p,0,0);
+     px+=x.measureText(p).width*sx;x.restore();
+    });
+   });
+   t.r=[Math.min(left,bx),t.y,Math.max(max,bw),lines.length*h];
+  }
+  if(n==s){x.setLineDash([4,3]);x.strokeStyle='#f2b84b';x.lineWidth=1;x.strokeRect(...t.r);x.setLineDash([])}
+ });
+}
+function gen(){
+ $('code').value=T.map((t,n)=>{
+  const v='td'+n,f=(a,b)=>`TextDraw${a}(${v}, ${b});`;
+  return [`new Text:${v};`,
+  `${v} = TextDrawCreate(${t.x.toFixed(1)}, ${t.y.toFixed(1)}, "${String(t.text).replace(/"/g,'\\"')}");`,
+  f('Font',t.font),f('LetterSize',t.lw.toFixed(3)+', '+t.lh.toFixed(3)),f('TextSize',t.tx.toFixed(1)+', '+t.ty.toFixed(1)),
+  f('Alignment',t.align),f('Color',t.color),f('UseBox',t.box),f('BoxColor',t.boxc),f('SetOutline',t.out),f('SetShadow',t.shadow),
+  `TextDrawShowForAll(${v});`].join('\n');
+ }).join('\n\n')+'\n\n// Baris "new" taruh di luar fungsi, sisanya di OnGameModeInit';
+}
+function parse(src){
+ const out=[],map={};
+ const re=/([\w\[\]]+)\s*=\s*(?:TextDrawCreate\s*\(|CreatePlayerTextDraw\s*\(\s*\w+\s*,)\s*([\d.\-]+)\s*,\s*([\d.\-]+)\s*,\s*"((?:\\.|[^"\\])*)"/g;
+ for(const m of src.matchAll(re)){
+  const t={...def(),x:+m[2],y:+m[3],text:m[4].replace(/\\"/g,'"'),out:0,shadow:2};
+  map[m[1]]=t;out.push(t);
+ }
+ const keys={Font:['font'],LetterSize:['lw','lh'],TextSize:['tx','ty'],Alignment:['align'],Color:['color'],UseBox:['box'],BoxColor:['boxc'],SetOutline:['out'],SetShadow:['shadow']};
+ for(const m of src.matchAll(/(PlayerTextDraw|TextDraw)(\w+)\s*\(([^;]*)\)\s*;/g)){
+  const a=m[3].split(',').map(v=>v.trim());if(m[1]=='PlayerTextDraw')a.shift();
+  const t=map[a.shift()],k=keys[m[2]];
+  if(t&&k)k.forEach((key,i)=>{if(a[i]!==undefined)t[key]=STR.includes(key)?a[i]:Number(a[i])||0});
+ }
+ return out;
+}
+function ui(){
+ $('sel').innerHTML=T.map((t,n)=>`<option value="${n}">Textdraw ${n+1}</option>`).join('');
+ $('sel').value=s;
+ for(const k in F)$('i_'+k).value=T[s]?T[s][k]:'';
+ draw();
+}
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*448/r.height]};
+cv.onpointerdown=e=>{
+ const[a,b]=pos(e);
+ for(let n=T.length-1;n>=0;n--){
+  const[l,t,w,h]=T[n].r;
+  if(a>=l&&a<=l+w&&b>=t&&b<=t+h){s=n;drag={a,b};cv.setPointerCapture(e.pointerId);ui();break}
+ }
+};
+cv.onpointermove=e=>{
+ if(!drag)return;
+ const[a,b]=pos(e),t=T[s],dx=Math.round(a-drag.a),dy=Math.round(b-drag.b);
+ if(!dx&&!dy)return;
+ t.x+=dx;t.y+=dy;
+ if(t.font!=4&&t.align!=2)t.tx+=dx;
+ drag.a+=dx;drag.b+=dy;ui();gen();
+};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+$('sel').onchange=e=>{s=+e.target.value;ui()};
+$('add').onclick=()=>{T.push(def());s=T.length-1;ui();gen()};
+$('del').onclick=()=>{T.splice(s,1);s=0;ui();gen()};
+$('load').onclick=()=>{
+ const r=parse($('code').value);
+ if(!r.length){alert('Tidak ada TextDrawCreate / CreatePlayerTextDraw dengan angka langsung.');return}
+ T=r;s=0;ui();
+};
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('code').value);$('copy').textContent='Tersalin'}
+ catch{$('code').select();$('copy').textContent='Salin manual'}
+ setTimeout(()=>$('copy').textContent='Salin kode',1500);
+};
+$('bg').onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const i=new Image();i.onload=()=>{img=i;draw()};i.src=URL.createObjectURL(f);
+};
+ui();gen();
+</script>
+</body>
+</html>
